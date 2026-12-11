@@ -1,0 +1,23 @@
+[
+  {
+    "name": "RawShuffle",
+    "description": "True unbiased random shuffle for Spotify playlists, Liked Songs, and albums of any size with CSPRNG + optional Cloudflare LavaRand, instant playlist search, movable bar, and manual-pick history.",
+    "preview": "preview.png",
+    "main": "rawshuffle.js",
+    "readme": "README.md",
+    "branch": "main",
+    "authors": [
+      {
+        "name": "Ezekiel Motz (ZEKEyo)",
+        "url": "https://github.com/ZEKEyo"
+      }
+    ],
+    "tags": [
+      "shuffle",
+      "random",
+      "playlist",
+      "search",
+      "csprng"
+    ]
+  }
+]
