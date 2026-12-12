@@ -1,13 +1,13 @@
 // NAME: RawShuffle
 // AUTHOR: Ezekiel Motz (ZEKEyo)
 // DESCRIPTION: True unbiased random playlist shuffle for Spotify Desktop with CSPRNG + optional Cloudflare LavaRand, instant playlist search, movable bar, and full manual-pick history.
-// VERSION: 1.1.0
+// VERSION: 1.1.1
 
 (() => {
   if (window.__rawshuffleSpicetifyReady) return;
   window.__rawshuffleSpicetifyReady = true;
 
-  const VERSION = "1.1.0";
+  const VERSION = "1.1.1";
   const STORAGE_KEY = "rawshuffle_spicetify_settings_v1";
   const SESSION_CACHE_PREFIX = "rawshuffle_spicetify_cache_v1_";
   const LAVA_URL_DEFAULT = "https://csprng.xyz/v1/api";
@@ -1897,6 +1897,13 @@
         prevBtn.title = "Previous Shuffled Song";
         prevBtn.textContent = "⏮";
 
+        const isPlayingNow = Boolean(Spicetify.Player?.isPlaying?.());
+        const playPauseBtn = document.createElement("button");
+        playPauseBtn.type = "button";
+        playPauseBtn.className = "rs-icon-btn rs-playpause";
+        playPauseBtn.title = isPlayingNow ? "Pause" : "Play";
+        playPauseBtn.textContent = isPlayingNow ? "⏸" : "▶";
+
         const nextBtn = document.createElement("button");
         nextBtn.type = "button";
         nextBtn.className = "rs-icon-btn rs-next";
@@ -1904,6 +1911,7 @@
         nextBtn.textContent = "⏭";
 
         controlsDiv.appendChild(prevBtn);
+        controlsDiv.appendChild(playPauseBtn);
         controlsDiv.appendChild(nextBtn);
       }
 
@@ -1942,6 +1950,13 @@
       bar.querySelector(".rs-prev")?.addEventListener("click", (e) => {
         e.stopPropagation();
         playPrevShuffledTrack();
+      });
+      bar.querySelector(".rs-playpause")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        try {
+          Spicetify.Player.togglePlay();
+        } catch (_) {}
+        setTimeout(syncBarPlayPauseIcon, 100);
       });
       bar.querySelector(".rs-next")?.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -2155,12 +2170,26 @@
       handleRouteChange(loc?.pathname || Spicetify.Platform.History.location?.pathname || "");
     });
 
+    function syncBarPlayPauseIcon() {
+      const btn = document.querySelector("#rawshuffle-bar .rs-playpause");
+      if (!btn) return;
+      const playing = Boolean(Spicetify.Player?.isPlaying?.());
+      const nextSym = playing ? "⏸" : "▶";
+      if (btn.textContent !== nextSym) {
+        btn.textContent = nextSym;
+        btn.title = playing ? "Pause" : "Play";
+        btn.setAttribute("aria-label", playing ? "Pause" : "Play");
+      }
+    }
+
     Spicetify.Player.addEventListener("songchange", handleSongChange);
     Spicetify.Player.addEventListener("onprogress", checkTrackEndProgress);
+    Spicetify.Player.addEventListener("onplaypause", syncBarPlayPauseIcon);
 
-    // Lightweight 500ms watchdog for track end & shuffle state enforcement
+    // Lightweight 500ms watchdog for track end, shuffle enforcement & play/pause icon sync
     setInterval(() => {
       checkTrackEndProgress();
+      syncBarPlayPauseIcon();
       if (settings.enabled && currentCollection) {
         killNativeShuffle();
       }
