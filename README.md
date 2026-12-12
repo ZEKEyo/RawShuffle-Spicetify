@@ -2,7 +2,7 @@
 
 **RawShuffle** replaces Spotify's repetitive, biased shuffle with a **true, unbiased randomizer** that works across your **entire** playlist—even if it has 2,000+ songs, Liked Songs, or albums.
 
-> **Using Chrome, Edge, Brave, or Firefox instead of the Spotify app?** Get the browser extension for YouTube & Spotify Web at **[ZEKEyo/RawShuffle](https://github.com/ZEKEyo/RawShuffle)**.
+> **Using Chrome, Edge, Brave, Vivaldi, or Firefox instead of the Spotify app?** Install the browser extension for YouTube & Spotify Web from the **[Chrome Web Store](https://chromewebstore.google.com/detail/kpgjodgagibnijgjbedbfpnmddijijdh)**, **[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/rawshuffle-%E2%80%94-true-random-/ifnjccbiadefmpkbdlihamcfdpahbhcm)**, or **[GitHub (ZEKEyo/RawShuffle)](https://github.com/ZEKEyo/RawShuffle)**.
 
 ---
 
