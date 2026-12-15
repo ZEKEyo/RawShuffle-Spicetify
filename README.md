@@ -2,7 +2,9 @@
 
 **RawShuffle** replaces Spotify's repetitive, biased shuffle with a **true, unbiased randomizer** that works across your **entire** playlist—even if it has 2,000+ songs, Liked Songs, or albums.
 
-> **Using Chrome, Edge, Brave, Vivaldi, or Firefox instead of the Spotify app?** Install the browser extension for YouTube & Spotify Web from the **[Chrome Web Store](https://chromewebstore.google.com/detail/kpgjodgagibnijgjbedbfpnmddijijdh)**, **[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/rawshuffle-%E2%80%94-true-random-/ifnjccbiadefmpkbdlihamcfdpahbhcm)**, or **[GitHub (ZEKEyo/RawShuffle)](https://github.com/ZEKEyo/RawShuffle)**.
+> **Using Chrome, Edge, Brave, Vivaldi, Opera, or Firefox instead of the Spotify app?** Install the browser extension for YouTube & Spotify Web from the **[Chrome Web Store](https://chromewebstore.google.com/detail/kpgjodgagibnijgjbedbfpnmddijijdh)**, **[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/rawshuffle-%E2%80%94-true-random-/ifnjccbiadefmpkbdlihamcfdpahbhcm)**, or **[GitHub (ZEKEyo/RawShuffle)](https://github.com/ZEKEyo/RawShuffle)**.
+>
+> **Windows Taskbar Widget (v1.2.0):** If you have the optional RawShuffle Windows Companion installed from [ZEKEyo/RawShuffle](https://github.com/ZEKEyo/RawShuffle), RawShuffle for Spicetify automatically syncs your currently playing Spotify Desktop song, elapsed time, playlist search, and transport controls to the Windows Taskbar Widget (and auto-hides whenever Spotify is focused). Run `Start-Taskbar-Widget.bat` in `%LOCALAPPDATA%\RawShuffle-Hotkeys` to use it even with no browser open.
 
 ---
 

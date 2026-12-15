@@ -1,13 +1,13 @@
 // NAME: RawShuffle
 // AUTHOR: Ezekiel Motz (ZEKEyo)
 // DESCRIPTION: True unbiased random playlist shuffle for Spotify Desktop with CSPRNG + optional Cloudflare LavaRand, instant playlist search, movable bar, and full manual-pick history.
-// VERSION: 1.1.1
+// VERSION: 1.2.0
 
 (() => {
   if (window.__rawshuffleSpicetifyReady) return;
   window.__rawshuffleSpicetifyReady = true;
 
-  const VERSION = "1.1.1";
+  const VERSION = "1.2.0";
   const STORAGE_KEY = "rawshuffle_spicetify_settings_v1";
   const SESSION_CACHE_PREFIX = "rawshuffle_spicetify_cache_v1_";
   const LAVA_URL_DEFAULT = "https://csprng.xyz/v1/api";
@@ -20,7 +20,8 @@
     lavaRandEnabled: false,
     lavaRandUrl: LAVA_URL_DEFAULT,
     barHidden: false,
-    barPos: null
+    barPos: null,
+    taskbarCompanionEnabled: true
   };
 
   // =========================================================================
@@ -1643,6 +1644,19 @@
         )
       );
 
+      wrap.appendChild(
+        makeToggleRow(
+          "Windows Taskbar Widget (Companion)",
+          "Syncs track info, elapsed time, search & controls to the RawShuffle Windows Taskbar Widget (auto-hides while Spotify is focused).",
+          settings.taskbarCompanionEnabled !== false,
+          (val) => {
+            saveSettings({ taskbarCompanionEnabled: val });
+            if (!val) clearSpicetifyTaskbarState();
+            else pushSpicetifyTaskbarState(true);
+          }
+        )
+      );
+
       const actions = document.createElement("div");
       actions.className = "rs-settings-actions";
 
@@ -2182,14 +2196,216 @@
       }
     }
 
-    Spicetify.Player.addEventListener("songchange", handleSongChange);
+    // -----------------------------------------------------------------------
+    // Windows Companion Taskbar Widget Bridge (127.0.0.1:41937, localhost only)
+    // -----------------------------------------------------------------------
+    const COMPANION_BRIDGE_BASE = "http://127.0.0.1:41937";
+    const COMPANION_SOURCE_ID = "spotify-desktop";
+    let companionOnline = false;
+    let companionNextRetryAt = 0;
+    let companionInFlight = false;
+    let companionLastSig = "";
+    let companionLastPushAt = 0;
+
+    function formatMsToMmss(ms) {
+      const n = Number(ms || 0);
+      if (!Number.isFinite(n) || n <= 0) return "";
+      const sec = Math.floor(n / 1000);
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    async function pushSpicetifyTracksToCompanion() {
+      if (!companionOnline) return;
+      try {
+        const tracks = playlistTracks.map((t, i) => ({
+          index: i,
+          id: t.uri || t.trackId || "",
+          title: t.title || "Untitled",
+          artist: t.artist || "",
+          duration: t.durationMs ? formatMsToMmss(t.durationMs) : ""
+        }));
+        await fetch(`${COMPANION_BRIDGE_BASE}/api/tracks`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sourceId: COMPANION_SOURCE_ID, tracks })
+        });
+      } catch (_) {}
+    }
+
+    function clearSpicetifyTaskbarState() {
+      companionLastSig = "";
+      try {
+        fetch(`${COMPANION_BRIDGE_BASE}/api/clear`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sourceId: COMPANION_SOURCE_ID })
+        }).catch(() => {});
+      } catch (_) {}
+    }
+
+    async function executeSpicetifyCompanionCommand(cmd) {
+      if (!cmd || !cmd.command) return;
+      switch (cmd.command) {
+        case "prev-track":
+          playPrevShuffledTrack();
+          break;
+        case "toggle-pause":
+          try { Spicetify.Player.togglePlay(); } catch (_) {}
+          setTimeout(() => {
+            syncBarPlayPauseIcon();
+            pushSpicetifyTaskbarState(true);
+          }, 120);
+          break;
+        case "next-track":
+          if (settings.enabled && (currentCollection || parseCollectionFromPath())) {
+            playNextRandomTrack();
+          } else {
+            bypassNativeSkip = true;
+            try { Spicetify.Player.next(); } finally {
+              setTimeout(() => { bypassNativeSkip = false; }, 120);
+            }
+          }
+          break;
+        case "refresh-playlist": {
+          const col = parseCollectionFromPath() || currentCollection || parseCollectionFromUri(Spicetify.Player.data?.context?.uri);
+          if (col) {
+            await indexFullCollection(col, true);
+            await pushSpicetifyTracksToCompanion();
+          }
+          break;
+        }
+        case "toggle-shuffle":
+          saveSettings({ enabled: !settings.enabled });
+          if (settings.enabled) killNativeShuffle();
+          renderUI();
+          pushSpicetifyTaskbarState(true);
+          break;
+        case "open-settings":
+          openSettingsModal();
+          break;
+        case "disable-taskbar-widget":
+          saveSettings({ taskbarCompanionEnabled: false });
+          clearSpicetifyTaskbarState();
+          break;
+        case "request-tracks": {
+          if (!playlistTracks.length) {
+            const col = parseCollectionFromPath() || currentCollection || parseCollectionFromUri(Spicetify.Player.data?.context?.uri);
+            if (col) await indexFullCollection(col, false);
+          }
+          await pushSpicetifyTracksToCompanion();
+          break;
+        }
+        case "play-track": {
+          let targetIdx = typeof cmd.index === "number" ? cmd.index : -1;
+          if ((targetIdx < 0 || targetIdx >= playlistTracks.length) && cmd.trackId) {
+            targetIdx = playlistTracks.findIndex((t) => t.uri === cmd.trackId || t.trackId === cmd.trackId);
+          }
+          const chosen = targetIdx >= 0 ? playlistTracks[targetIdx] : null;
+          if (chosen) {
+            syncManualTrackToHistory();
+            const ok = await jumpToTrack(chosen);
+            if (ok) recordTrackInHistory(targetIdx, false);
+          }
+          break;
+        }
+      }
+    }
+
+    async function pushSpicetifyTaskbarState(force = false) {
+      if (settings.taskbarCompanionEnabled === false) return;
+      if (companionInFlight) return;
+      const now = Date.now();
+      if (!companionOnline && !force && now < companionNextRetryAt) return;
+
+      const item = Spicetify.Player?.data?.item;
+      const meta = item?.metadata || {};
+      const title = item?.name || meta.title || "";
+      if (!title) return;
+
+      const artist =
+        (Array.isArray(item?.artists) && item.artists.map((a) => a.name).filter(Boolean).join(", ")) ||
+        meta.artist_name ||
+        "";
+      const trackId = item?.uri || "";
+      const paused = !Spicetify.Player?.isPlaying?.();
+      const currentTime = Math.max(0, (Spicetify.Player?.getProgress?.() || 0) / 1000);
+      const duration = Math.max(0, (Spicetify.Player?.getDuration?.() || 0) / 1000);
+
+      const sig = `${trackId}|${title}|${artist}|${paused ? 1 : 0}|${settings.enabled ? 1 : 0}|${playlistTracks.length}`;
+      // Poll at least every 600ms when companion is online so taskbar buttons respond crisply!
+      if (!force && companionOnline && sig === companionLastSig && now - companionLastPushAt < 600) {
+        return;
+      }
+
+      companionInFlight = true;
+      try {
+        const res = await fetch(`${COMPANION_BRIDGE_BASE}/api/state`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sourceId: COMPANION_SOURCE_ID,
+            platform: "spotify-desktop",
+            title,
+            artist,
+            trackId,
+            currentTime,
+            duration,
+            paused,
+            isLive: false,
+            enabled: Boolean(settings.enabled),
+            playlistCount: playlistTracks.length
+          })
+        });
+        if (res.ok) {
+          companionOnline = true;
+          companionLastSig = sig;
+          companionLastPushAt = now;
+          const data = await res.json().catch(() => null);
+          if (Array.isArray(data?.commands) && data.commands.length > 0) {
+            for (const c of data.commands) {
+              executeSpicetifyCompanionCommand(c);
+            }
+          }
+        } else {
+          companionOnline = false;
+          companionNextRetryAt = now + 8000;
+        }
+      } catch (_) {
+        companionOnline = false;
+        companionNextRetryAt = now + 8000;
+      } finally {
+        companionInFlight = false;
+      }
+    }
+
+    window.addEventListener("beforeunload", () => {
+      if (companionOnline && navigator.sendBeacon) {
+        try {
+          navigator.sendBeacon(
+            `${COMPANION_BRIDGE_BASE}/api/clear`,
+            new Blob([JSON.stringify({ sourceId: COMPANION_SOURCE_ID })], { type: "application/json" })
+          );
+        } catch (_) {}
+      }
+    });
+
+    Spicetify.Player.addEventListener("songchange", () => {
+      handleSongChange();
+      pushSpicetifyTaskbarState(true);
+    });
     Spicetify.Player.addEventListener("onprogress", checkTrackEndProgress);
-    Spicetify.Player.addEventListener("onplaypause", syncBarPlayPauseIcon);
+    Spicetify.Player.addEventListener("onplaypause", () => {
+      syncBarPlayPauseIcon();
+      pushSpicetifyTaskbarState(true);
+    });
 
     // Lightweight 500ms watchdog for track end, shuffle enforcement & play/pause icon sync
     setInterval(() => {
       checkTrackEndProgress();
       syncBarPlayPauseIcon();
+      pushSpicetifyTaskbarState(false);
       if (settings.enabled && currentCollection) {
         killNativeShuffle();
       }
