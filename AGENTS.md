@@ -17,3 +17,4 @@ Spicetify companion extension for the Spotify Desktop App (Windows, macOS, Linux
 - Keep `.bat` scripts pure ASCII and compatible with standard Windows `cmd.exe` / PowerShell 5.1.
 - Privacy guarantee: zero telemetry, zero analytics, zero external tracking.
 - Use `[skip ci]` in docs-only commit messages when appropriate.
+- **Keep `AGENTS.md` current:** When adding a major new feature, folder, or build/release rule, update `AGENTS.md` in the same commit (skip for small bugfixes or routine version bumps).
